@@ -423,22 +423,61 @@ function feedbackFor(variants, checks, lang) {
 
 const sumScore = (checks) => checks.reduce((s, c) => s + c.score, 0);
 
-function extractJson(raw) {
-  const text = typeof raw === "string" ? raw : "";
-  const start = text.indexOf("{");
-  const end = text.lastIndexOf("}");
-  if (start === -1 || end <= start) return null;
-  return JSON.parse(text.slice(start, end + 1));
+// Find the JSON object in a model answer. Answers may carry reasoning
+// (<think>…</think>), markdown fences or a sentence before or after the
+// object, so every balanced {...} is tried; the one with an expected key
+// wins. Throws SyntaxError only when there is an object that never parses.
+function extractJson(raw, keys = []) {
+  const text = String(typeof raw === "string" ? raw : "")
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/```(?:json)?/gi, "");
+  const found = [];
+  let broken = false;
+  for (let start = text.indexOf("{"); start !== -1 && found.length < 6; start = text.indexOf("{", start + 1)) {
+    let depth = 0, inStr = false, esc = false, end = -1;
+    for (let i = start; i < text.length; i++) {
+      const c = text[i];
+      if (inStr) { if (esc) esc = false; else if (c === "\\") esc = true; else if (c === '"') inStr = false; continue; }
+      if (c === '"') inStr = true;
+      else if (c === "{") depth++;
+      else if (c === "}" && --depth === 0) { end = i; break; }
+    }
+    if (end === -1) { broken = true; continue; }
+    try {
+      const obj = JSON.parse(text.slice(start, end + 1));
+      if (obj && typeof obj === "object") {
+        if (!keys.length || keys.some((k) => k in obj)) return obj;
+        found.push(obj);
+      }
+      start = end; // skip the inner objects of a parsed one
+    } catch {
+      broken = true;
+    }
+  }
+  if (found.length) return found[0];
+  if (broken) throw new SyntaxError("cut off");
+  return null;
 }
 
+const firstArray = (data, keys) => {
+  if (Array.isArray(data)) return data;
+  for (const k of keys) if (Array.isArray(data?.[k])) return data[k];
+  return [];
+};
+const firstString = (o, keys) => {
+  for (const k of keys) if (typeof o?.[k] === "string" && o[k].trim()) return o[k].trim();
+  return "";
+};
+
 function parseVariants(raw) {
-  const data = extractJson(raw);
+  const data = extractJson(raw, ["variants", "copies", "posts", "texts"]);
   if (!data) throw new Error(t("err.noCopy"));
-  const list = Array.isArray(data.variants) ? data.variants : [];
+  const list = firstArray(data, ["variants", "copies", "posts", "texts", "items", "results"]);
   const clean = list
+    .map((v) => (typeof v === "string" ? { text: v } : v || {}))
     .map((v) => ({
-      angle: typeof v.angle === "string" ? v.angle : undefined,
-      text: String(v.text || "").trim(),
+      angle: typeof v.angle === "string" ? v.angle : typeof v.angle_id === "string" ? v.angle_id : undefined,
+      text: firstString(v, ["text", "copy", "caption", "content", "body", "post"]),
       hashtags: (Array.isArray(v.hashtags) ? v.hashtags : [])
         .map((h) => String(h).replace(/^#+/, "").replace(/\s+/g, "").trim())
         .filter(Boolean),
@@ -450,14 +489,15 @@ function parseVariants(raw) {
 }
 
 function parseAngles(raw, count) {
-  const data = extractJson(raw);
-  const list = (Array.isArray(data?.angles) ? data.angles : [])
+  const data = extractJson(raw, ["angles"]);
+  const list = firstArray(data, ["angles", "items", "options"])
+    .filter((a) => a && typeof a === "object")
     .map((a, i) => ({
       id: `a${i + 1}`,
-      name: String(a.name || "").trim(),
-      buyer: String(a.buyer || "").trim(),
-      promise: String(a.promise || "").trim(),
-      hook: String(a.hook || "").trim(),
+      name: firstString(a, ["name", "title", "angle", "label"]),
+      buyer: firstString(a, ["buyer", "audience", "persona", "who"]),
+      promise: firstString(a, ["promise", "benefit", "message", "idea", "description"]),
+      hook: firstString(a, ["hook", "opening", "opener", "headline"]),
       points: (Array.isArray(a.points) ? a.points : []).filter((p) => POINTS.includes(p)),
     }))
     .filter((a) => a.name && a.promise)
@@ -467,7 +507,7 @@ function parseAngles(raw, count) {
 }
 
 function parseQuestions(raw) {
-  const data = extractJson(raw);
+  const data = extractJson(raw, ["questions"]);
   const asks = ["persona", "pain", "unique", "proof", "objection"];
   return (Array.isArray(data?.questions) ? data.questions : [])
     .map((q) => ({ field: asks.includes(q.field) ? q.field : "unique", question: String(q.question || "").trim(), example: String(q.example || "").trim() }))
@@ -476,21 +516,57 @@ function parseQuestions(raw) {
 }
 
 function completionText(res) {
-  const c = res && res.content;
+  if (!res) return "";
+  if (typeof res === "string") return res;
+  const c = res.content ?? res.message?.content ?? res.choices?.[0]?.message?.content ?? res.text;
   if (!c) return "";
-  if (Array.isArray(c)) return c.filter((b) => b.type === "text").map((b) => b.text).join("");
-  return c.text || "";
+  if (typeof c === "string") return c;
+  if (Array.isArray(c)) return c.filter((b) => b && (b.type === "text" || b.type === "output_text" || typeof b.text === "string")).map((b) => b.text || "").join("");
+  return typeof c.text === "string" ? c.text : "";
 }
 
-async function ask(userPrompt, maxTokens = 1400, temperature = 0.8) {
+/* Every model call goes through here. Reasoning models count their thinking
+   against maxTokens (on Qwen/DashScope it is included), so a small budget can
+   come back as an empty answer with stopReason "maxTokens". So: ask for
+   thinking off, give every call room, and when an answer is empty or cut off
+   retry once with a much larger budget. Hosts that do not know the
+   `thinking` field get the request again without it. */
+const MIN_TOKENS = 2000;
+const RETRY_TOKENS = 6000;
+async function complete(req) {
+  const call = async (r) => {
+    try {
+      return await state.anna.llm.complete(r);
+    } catch (e) {
+      if ("thinking" in r && /thinking|unknown|invalid|schema|validation|unexpected/i.test(`${e?.code} ${e?.message}`)) {
+        const { thinking, ...rest } = r;
+        return await state.anna.llm.complete(rest);
+      }
+      throw e;
+    }
+  };
+  const first = { ...req, thinking: false, maxTokens: Math.max(req.maxTokens || 0, MIN_TOKENS) };
+  const res = await call(first);
+  const text = completionText(res);
+  if (text.trim() && res?.stopReason !== "maxTokens") return text;
+  console.info("[caption-studio] empty or cut-off answer, retrying with a larger budget:", res?.stopReason, res?.usage);
+  try {
+    const again = completionText(await call({ ...first, maxTokens: Math.max(RETRY_TOKENS, first.maxTokens * 2) }));
+    if (again.trim()) return again;
+  } catch (e) {
+    if (!text.trim()) throw e;
+  }
+  return text;
+}
+
+async function ask(userPrompt, maxTokens = 2500, temperature = 0.8) {
   if (!state.anna) return demoAnswer(userPrompt);
-  const res = await state.anna.llm.complete({
+  return complete({
     systemPrompt: SYSTEM,
     messages: [{ role: "user", content: { type: "text", text: userPrompt } }],
     maxTokens,
     temperature,
   });
-  return completionText(res);
 }
 
 /* Canned output so the UI can be previewed in a normal browser. */
@@ -581,13 +657,12 @@ async function askVision(prompt, b64) {
     await new Promise((r) => setTimeout(r, 700));
     return JSON.stringify({ product: "Handmade ceramic mug", details: "matte sand-coloured glaze, rounded shape, wide handle, photographed on a wooden table" });
   }
-  const res = await state.anna.llm.complete({
+  return complete({
     systemPrompt: PHOTO_SYSTEM,
     messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image", data: b64, mimeType: "image/jpeg" }] }],
-    maxTokens: 400,
+    maxTokens: 1200,
     temperature: 0.2,
   });
-  return completionText(res);
 }
 
 function setPhotoStatus(key, vars = {}, isError = false) {
@@ -907,11 +982,23 @@ function renderStatus() {
 // clichés, invented numbers or copy that ignores the selling points.
 async function writePlatform(brief, p, brand, angles) {
   const draft = async (feedback) => {
-    const variants = parseVariants(await ask(buildPrompt(brief, p, brand, angles, feedback)));
-    variants.forEach((v, i) => { if (!angles.some((a) => a.id === v.angle)) v.angle = angles[i]?.id; });
+    let variants = parseVariants(await ask(buildPrompt(brief, p, brand, angles, feedback)));
+    // Exactly one distinct variant per angle: drop duplicates and extras.
+    const seen = new Set();
+    variants = variants.filter((v) => { const k = norm(v.text); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, angles.length);
+    variants.forEach((v, i) => { if (!angles.some((a) => a.id === v.angle) || variants.findIndex((x) => x.angle === v.angle) !== i) v.angle = angles[i]?.id; });
     return { variants, checks: variants.map((v) => checkVariant(v, brief)) };
   };
   let best = await draft();
+  // Too few variants (the model merged angles): ask once more and keep the fuller answer.
+  if (best.variants.length < angles.length) {
+    try {
+      const more = await draft(`Write exactly ${angles.length} clearly different variants, one per angle (${angles.map((a) => a.id).join(", ")}).`);
+      if (more.variants.length > best.variants.length) best = more;
+    } catch {
+      // Keep what we have.
+    }
+  }
   if (sumScore(best.checks) > 0) {
     try {
       const retry = await draft(feedbackFor(best.variants, best.checks, brief.language));
@@ -982,10 +1069,10 @@ async function generate(e) {
       }
     }
   } catch (err) {
-    state.busy = false;
-    $("#go").disabled = false;
-    setStatus("status.partial", { errors: friendlyError(err) }, true);
-    return;
+    // The angle step is a help, not a gate: without it the copy is written on
+    // angles built from the brief itself, so the seller still gets copy.
+    console.info("[caption-studio] angle step failed, using angles from the brief:", err?.code || err?.message);
+    angles = briefAngles(brief);
   }
 
   // Stage 2: one variant per angle on each platform, checked in code and
@@ -1013,7 +1100,8 @@ async function generate(e) {
 
   const ids = brief.platforms.filter((id) => byPlatform[id]);
   if (!ids.length) {
-    if (errors.length) setStatus("status.partial", { errors: errors.join(" · ") }, true);
+    // Nothing came back: say so plainly, keep the brief, and name the next step.
+    if (errors.length) setStatus("status.failed", { errors: [...new Set(errors.map((e) => e.replace(/^[^:]+: /, "")))].join(" ") }, true);
     else setStatus("status.nothing", {}, true);
     return;
   }
@@ -1041,6 +1129,21 @@ function friendlyError(err) {
   if (/PERMISSION|DENIED|ACL/i.test(name)) return t("err.permission");
   if (err instanceof SyntaxError) return t("err.cutoff");
   return err?.message || t("err.generic");
+}
+
+// Angles straight from the brief's strongest filled-in selling points.
+function briefAngles(b) {
+  const order = ["pain", "unique", "persona", "proof", "objection"].filter((k) => b[k]);
+  while (order.length < b.count) order.push(["facts", "persona", "unique"].find((k) => !order.includes(k)) || "facts");
+  const value = (k) => (k === "facts" ? b.details || b.product : b[k]) || b.product;
+  return order.slice(0, b.count).map((k, i) => ({
+    id: `a${i + 1}`,
+    name: t(`angle.${k}`),
+    buyer: b.persona || "",
+    promise: value(k),
+    hook: value(k),
+    points: [k],
+  }));
 }
 
 /* --------------------------------------------------------------- results */
@@ -1656,18 +1759,17 @@ async function askChat(r, request) {
     }
     if (chat.cancelled) throw new RunError("cancelled", { cancelled: true });
   }
-  const res = await state.anna.llm.complete({
+  return complete({
     systemPrompt: CHAT_SYSTEM,
     messages: [{ role: "user", content: { type: "text", text: chatPrompt(r, request, true) } }],
     maxTokens: 3000,
     temperature: 0.5,
   });
-  return completionText(res);
 }
 
 function parseChat(raw) {
   let data = null;
-  try { data = extractJson(raw); } catch { data = null; }
+  try { data = extractJson(raw, ["reply", "changes"]); } catch { data = null; }
   // Plain text: show it as the answer and change nothing. JSON of another shape: nothing to apply.
   if (!data) return { reply: String(raw || "").trim().slice(0, 600), changes: [] };
   if (!("reply" in data) && !("changes" in data)) return { reply: "", changes: [] };
