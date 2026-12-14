@@ -12,6 +12,20 @@ Built for the [Anna AI App Builder Program](https://dorahacks.io/hackathon/2349/
 
 A one-line prompt like "write an Instagram caption for my ceramic mug" gives the same copy every shop gets: "Elevate your mornings with our handcrafted mug." It says nothing about why this mug is worth buying. Good copy is built on specifics the seller knows and the model doesn't: who buys it, what annoys them about the alternatives, what is really different, and what proof exists.
 
+## Free without AI, faster with AI
+
+Caption Studio is useful on its own, at no cost, and the AI is an accelerator on top. Every action that calls the AI carries an **AI** badge and runs only when pressed; nothing calls the model on load.
+
+**Free, on the device:**
+- **Quick draft** (`bundle/quick.js`): copy for every chosen platform, built from the seller's own words with templates for hook, body, call to action, platform format and length. English, German, Chinese, Russian and Hindi.
+- **Edit in place** with live checks: length per platform, hashtag count, Instagram's 125-character first line, clichés, and numbers that are not in the brief.
+- **Write your own text** for any platform and get the same checks; delete any card.
+- **Hashtags:** saved per product in the product manager, with ideas built from the product's details.
+- **Export:** copy one or all platforms, open the platform with the text, download a .txt.
+- **Product profiles, brand voices and history** saved to the user's account; reopening past copy costs nothing.
+
+**With AI, when asked:** angles and copy ("Write copy"), photo to brief, selling-point questions, rewrites (shorter, longer, warmer, stronger call to action) and chat edits.
+
 ## What it is (and is not)
 
 Caption Studio is a copywriting tool, not a campaign generator. It does one job: write the words for a product post or listing that could only be about this product and that sound like this seller. Its value is in the parts a plain chat prompt doesn't give you: structured selling points, different angles, checks in code, per-product memory, the seller's own voice from a swipe file, and in-place editing by chat.

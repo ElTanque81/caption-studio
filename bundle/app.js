@@ -13,6 +13,7 @@
  */
 
 import { UI_LANGS, COPY_LANG_FOR_UI, setUiLang, uiLang, detectUiLang, t } from "./i18n.js";
+import { QUICK_LANGS, hasQuick, quickVariants, hashtagIdeas } from "./quick.js";
 
 const SDK_URL = "/static/anna-apps/_sdk/latest/index.js";
 
@@ -169,6 +170,7 @@ function renderUi() {
   }
   renderBrands();
   renderProducts();
+  renderGoHint();
   renderStatus();
   renderPhotoStatus();
   renderStrength();
@@ -1122,6 +1124,46 @@ async function generate(e) {
   save(KEYS.last, brief);
 }
 
+/* The free path: copy for every chosen platform from templates, on the
+   device, in under a second and without any AI call. The seller can then
+   edit it, check it, add hashtags and copy or download it, all for free. */
+function quickDraft() {
+  if (state.busy) return;
+  const brief = readBrief();
+  if (!brief.product) return setStatus("status.needProduct", {}, true);
+  if (!brief.platforms.length) return setStatus("status.needPlatform", {}, true);
+  if (!hasQuick(brief.language)) return setStatus("status.quickLang", { langs: QUICK_LANGS.join(", ") }, true);
+  const prodTags = parseTags(currentProduct()?.hashtags);
+  const angles = briefAngles(brief);
+  const byPlatform = {};
+  for (const id of brief.platforms) {
+    const p = PLATFORMS.find((x) => x.id === id);
+    byPlatform[id] = quickVariants(brief, p, angles, prodTags).map((v) => {
+      const c = checkVariant({ ...v, uses: [] }, brief);
+      return { angle: v.angle, text: v.text, hashtags: v.hashtags, uses: v.uses, invented: c.invented };
+    });
+  }
+  saveProduct({ quiet: true }).then((prod) => {
+    state.results = { brief, brand: activeBrand().name, angles, byPlatform, at: Date.now(), productId: prod?.id || null, source: "quick" };
+    state.tab = brief.platforms[0];
+    renderResults();
+    showResults();
+    setStatus("status.quickDone");
+    state.history.unshift(state.results);
+    state.history = state.history.slice(0, 20);
+    renderHistory();
+    renderProducts();
+    save(KEYS.history, state.history);
+    save(KEYS.last, brief);
+  });
+}
+
+function renderGoHint() {
+  const ok = hasQuick($("#language").value);
+  $("#go-quick").disabled = !ok;
+  $("#go-hint").textContent = ok ? t("go.hintQuick") : t("go.hintQuickLang", { langs: QUICK_LANGS.join(", ") });
+}
+
 function friendlyError(err) {
   // Host errors carry a code (QUOTA_EXCEEDED…); a plain Error's name is just "Error".
   const name = `${err?.code || ""} ${err?.name || ""}`;
@@ -1189,6 +1231,7 @@ function renderResults({ still = false } = {}) {
     });
     tabs.append(all);
   }
+  tabs.append(button(t("download"), "mini download", () => downloadText(r, ids)));
 
   if (!r.byPlatform[state.tab]) state.tab = ids[0];
   const p = PLATFORMS.find((x) => x.id === state.tab);
@@ -1204,7 +1247,27 @@ function renderResults({ still = false } = {}) {
     }
     box.append(tag);
   });
+  // Write your own text for this platform and get the same checks.
+  const own = button(`+ ${t("own.add")}`, "ghost own-add", () => {
+    r.byPlatform[state.tab].push({ angle: null, text: "", hashtags: [], uses: [], invented: [] });
+    renderResults({ still: true });
+    const els = document.querySelectorAll("#results .tag .tag-text");
+    els[els.length - 1]?.focus();
+  });
+  box.append(own);
   renderChat();
+}
+
+function downloadText(r, ids) {
+  const blob = new Blob([allText(r, ids)], { type: "text/plain;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `${String(r.brief.product).replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "copy"}.txt`;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast(t("toast.downloaded"));
 }
 
 let EMPTY = null; // the empty-state element, kept to show again
@@ -1222,6 +1285,7 @@ function renderAngles(r) {
     const who = document.createElement("p");
     who.className = "angle-who";
     who.textContent = t("angle.for", { who: a.buyer });
+    who.hidden = !a.buyer;
     const promise = document.createElement("p");
     promise.className = "angle-promise";
     promise.textContent = a.promise;
@@ -1230,7 +1294,23 @@ function renderAngles(r) {
   }
 }
 
-function usesLine(v) {
+// An action that calls the AI carries a small "AI" badge.
+function aiButton(label, cls, fn) {
+  const b = button("", `${cls} ai`, fn);
+  const badge = document.createElement("span");
+  badge.className = "ai-badge";
+  badge.textContent = "AI";
+  b.append(badge, document.createTextNode(` ${label}`));
+  return b;
+}
+
+let saveSoonTimer;
+function saveHistorySoon() {
+  clearTimeout(saveSoonTimer);
+  saveSoonTimer = setTimeout(() => save(KEYS.history, state.history), 700);
+}
+
+function usesLine(v, cliches = []) {
   const wrap = document.createElement("div");
   wrap.className = "uses";
   if (v.uses?.length) {
@@ -1249,6 +1329,12 @@ function usesLine(v) {
     const warn = document.createElement("span");
     warn.className = "use warn";
     warn.textContent = t("check.numbers", { nums: v.invented.join(", ") });
+    wrap.append(warn);
+  }
+  if (cliches.length) {
+    const warn = document.createElement("span");
+    warn.className = "use warn";
+    warn.textContent = t("check.cliches", { words: cliches.slice(0, 3).join(", ") });
     wrap.append(warn);
   }
   return wrap;
@@ -1292,30 +1378,57 @@ function renderTag(p, v, index) {
   el.style.setProperty("--c", p.color);
   el.style.animationDelay = `${index * 70}ms`;
 
+  // Every text and its hashtags can be edited in place; the length meter
+  // and the checks follow as you type, and edits are saved. No AI needed.
   const text = document.createElement("p");
   text.className = "tag-text";
   text.textContent = v.text;
+  text.contentEditable = "plaintext-only";
+  text.spellcheck = true;
+  text.dataset.placeholder = t("own.ph");
+  text.setAttribute("aria-label", t("edit.aria", { platform: pName(p), n: index + 1 }));
 
   const tags = document.createElement("div");
   tags.className = "tags-line";
-  for (const h of v.hashtags) {
-    const s = document.createElement("span");
-    s.textContent = "#" + h;
-    tags.append(s);
+  if (p.hashtags) {
+    tags.contentEditable = "plaintext-only";
+    tags.dataset.placeholder = t("own.tagsPh");
+    tags.textContent = v.hashtags.map((h) => "#" + h).join(" ");
+    tags.setAttribute("aria-label", t("edit.tagsAria"));
   }
 
-  const len = [...fullText(v)].length;
-  const pct = Math.min(100, (len / p.limit) * 100);
   const meter = document.createElement("div");
-  meter.className = "meter" + (len > p.limit ? " over" : "");
-  meter.innerHTML = `<div class="meter-bar"><div class="meter-fill" style="width:${pct}%"></div></div><div class="meter-label"></div>`;
-  meter.querySelector(".meter-label").textContent =
-    t("meter", { len, limit: p.limit }) + (len > p.limit ? t("meter.over", { platform: pName(p) }) : "");
+  meter.innerHTML = `<div class="meter-bar"><div class="meter-fill"></div></div><div class="meter-label"></div>`;
+  const updateMeter = () => {
+    const len = [...fullText(v)].length;
+    meter.className = "meter" + (len > p.limit ? " over" : "");
+    meter.querySelector(".meter-fill").style.width = `${Math.min(100, (len / p.limit) * 100)}%`;
+    const extra = [];
+    if (len > p.limit) extra.push(t("meter.over", { platform: pName(p) }));
+    if (p.hashtags && v.hashtags.length > p.hashtags) extra.push(t("meter.tags", { n: v.hashtags.length, max: p.hashtags }));
+    if (p.id === "instagram" && [...v.text.split("\n")[0]].length > 125) extra.push(t("meter.firstLine"));
+    meter.querySelector(".meter-label").textContent = t("meter", { len, limit: p.limit }) + extra.join("");
+  };
+  updateMeter();
+  const refreshChecks = () => {
+    const r = state.results;
+    const c = checkVariant({ ...v, uses: [] }, r.brief);
+    v.invented = c.invented;
+    const cl = clichesIn(v.text);
+    const old = el.querySelector(".uses");
+    const line = usesLine(v, cl);
+    if (old) old.replaceWith(line); else meter.before(line);
+    updateMeter();
+    applyLengthLimits(actions, p, v);
+  };
+  text.addEventListener("input", () => { v.text = text.innerText.replace(/\n{3,}/g, "\n\n").trim(); refreshChecks(); saveHistorySoon(); });
+  tags.addEventListener("input", () => { v.hashtags = parseTags(tags.innerText); updateMeter(); saveHistorySoon(); });
+  tags.addEventListener("blur", () => { tags.textContent = v.hashtags.map((h) => "#" + h).join(" "); });
 
   const actions = document.createElement("div");
   actions.className = "tag-actions";
-  const shorten = button(t("btn.shorter"), "mini shorten", () => rewrite(el, p, index, "shorter"));
-  const lengthen = button(t("btn.longer"), "mini lengthen", () => rewrite(el, p, index, "longer"));
+  const shorten = aiButton(t("btn.shorter"), "mini shorten", () => rewrite(el, p, index, "shorter"));
+  const lengthen = aiButton(t("btn.longer"), "mini lengthen", () => rewrite(el, p, index, "longer"));
 
   if (SHARE[p.id]) {
     const sh = button(SHARE[p.id].label(), "mini share", () => share(p, v));
@@ -1326,8 +1439,14 @@ function renderTag(p, v, index) {
     button(t("copy"), "mini copy", () => copy(fullText(v))),
     shorten,
     lengthen,
-    button(t("btn.warmer"), "mini", () => rewrite(el, p, index, "warmer")),
-    button(t("btn.cta"), "mini", () => rewrite(el, p, index, "cta")),
+    aiButton(t("btn.warmer"), "mini", () => rewrite(el, p, index, "warmer")),
+    aiButton(t("btn.cta"), "mini", () => rewrite(el, p, index, "cta")),
+    button(t("btn.delete"), "mini del", () => {
+      const list = state.results.byPlatform[p.id];
+      list.splice(list.indexOf(v), 1);
+      renderResults({ still: true });
+      save(KEYS.history, state.history);
+    }),
   );
   applyLengthLimits(actions, p, v);
 
@@ -1339,8 +1458,9 @@ function renderTag(p, v, index) {
     el.append(a);
   }
   el.append(text);
-  if (v.hashtags.length) el.append(tags);
-  if (v.uses?.length || v.invented?.length) el.append(usesLine(v));
+  if (p.hashtags) el.append(tags);
+  const cl = clichesIn(v.text);
+  if (v.uses?.length || v.invented?.length || cl.length) el.append(usesLine(v, cl));
   el.append(meter, actions);
   return el;
 }
@@ -1528,7 +1648,24 @@ function toast(msg) {
 // the user's Anna account with the same profiles the brief uses.
 
 const pm = { id: null }; // product shown in the editor; null = a new one
-const pmFields = () => [...PRODUCT_FIELDS, "refs"];
+const pmFields = () => [...PRODUCT_FIELDS, "refs", "hashtags"];
+const parseTags = (s) => [...new Set(String(s || "").split(/[\s,，]+/).map((h) => h.replace(/^#+/, "").replace(/[^\p{L}\p{N}_]/gu, "")).filter((h) => h.length >= 2))].slice(0, 30);
+
+// Hashtag ideas from the product's details, without AI; click to add.
+function renderPmIdeas() {
+  const box = $("#pm-ideas");
+  box.innerHTML = "";
+  const have = new Set(parseTags($("#pm-hashtags").value).map((h) => h.toLowerCase()));
+  const ideas = hashtagIdeas({ product: $("#pm-product").value, details: $("#pm-details").value, unique: $("#pm-unique").value }, 14)
+    .filter((h) => !have.has(h.toLowerCase()));
+  for (const h of ideas) {
+    box.append(button(`+ #${h}`, "tag-idea", () => {
+      const cur = parseTags($("#pm-hashtags").value);
+      $("#pm-hashtags").value = [...cur, h].map((x) => `#${x}`).join(" ");
+      renderPmIdeas();
+    }));
+  }
+}
 
 function openProductManager() {
   pm.id = currentProduct()?.id || state.products[0]?.id || null;
@@ -1560,6 +1697,7 @@ function renderPm() {
   }
   const prod = state.products.find((x) => x.id === pm.id) || null;
   for (const f of pmFields()) $(`#pm-${f}`).value = prod ? prod[f] || "" : "";
+  $("#pm-ideas").innerHTML = "";
   const del = $("#pm-delete");
   del.hidden = !prod;
   del.textContent = t("pm.delete");
@@ -1584,6 +1722,7 @@ async function pmSave() {
     state.products.unshift(prod);
   }
   for (const f of pmFields()) prod[f] = $(`#pm-${f}`).value.trim();
+  prod.hashtags = parseTags(prod.hashtags).map((h) => `#${h}`).join(" ");
   prod.updated = Date.now();
   pm.id = prod.id;
   await save(KEYS.products, state.products);
@@ -2197,6 +2336,9 @@ async function boot() {
   $("#product-save").addEventListener("click", () => saveProduct());
   $("#product-delete").addEventListener("click", deleteProduct);
   $("#product-manage").addEventListener("click", openProductManager);
+  $("#go-quick").addEventListener("click", quickDraft);
+  $("#language").addEventListener("change", renderGoHint);
+  $("#pm-suggest").addEventListener("click", renderPmIdeas);
   $("#pm-close").addEventListener("click", () => $("#pm-dialog").close());
   $("#pm-new").addEventListener("click", () => { pm.id = null; renderPm(); $("#pm-product").focus(); });
   $("#pm-save").addEventListener("click", pmSave);

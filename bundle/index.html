@@ -50,7 +50,7 @@
             <button type="button" class="photo-drop" id="photo-drop">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.6-2.4h6.8L17 8h3v11H4z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="13.2" r="3.4" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
               <span>
-                <strong data-i18n="photo.title">Start from a photo</strong>
+                <strong><span class="ai-badge">AI</span> <span data-i18n="photo.title">Start from a photo</span></strong>
                 <small data-i18n="photo.hint">Drop a product photo here or choose one. The AI fills in the product and details.</small>
               </span>
             </button>
@@ -80,7 +80,7 @@
           <p class="step-hint" data-i18n="step.pointsHint">The more specific these are, the less generic the copy.</p>
 
           <div class="interview" id="interview">
-            <button type="button" class="ghost interview-btn" id="interview-btn" data-i18n="interview.button">Help me find selling points</button>
+            <button type="button" class="ghost interview-btn" id="interview-btn"><span class="ai-badge">AI</span> <span data-i18n="interview.button">Help me find selling points</span></button>
             <div class="interview-panel" id="interview-panel" hidden>
               <p class="interview-intro" data-i18n="interview.intro">Answer what you can. Short answers are fine.</p>
               <div id="interview-questions"></div>
@@ -145,7 +145,9 @@
             <input id="cta" maxlength="120" data-i18n-ph="cta.ph" placeholder="Link in bio · 10% off with code KILN10" />
           </div>
 
-          <button type="submit" class="primary" id="go" data-i18n="go">Write copy</button>
+          <button type="submit" class="primary" id="go"><span class="ai-badge">AI</span> <span data-i18n="go">Write copy</span></button>
+          <button type="button" class="ghost quick-btn" id="go-quick" data-i18n="goQuick">Quick draft, free and without AI</button>
+          <p class="go-hint" id="go-hint"></p>
           <p id="status" class="status" role="status" aria-live="polite"></p>
         </form>
       </aside>
@@ -164,7 +166,7 @@
         </div>
         <section class="chat" id="chat" hidden data-i18n-aria="chat.title" aria-label="Ask Caption Studio">
           <div class="chat-head">
-            <h2 data-i18n="chat.title">Ask Caption Studio</h2>
+            <h2><span class="ai-badge">AI</span> <span data-i18n="chat.title">Ask Caption Studio</span></h2>
             <p class="chat-hint" data-i18n="chat.hint">Ask for any change in your own words. It works on the copy above and remembers the conversation.</p>
           </div>
           <ol class="chat-log" id="chat-log" aria-live="polite"></ol>
@@ -218,6 +220,14 @@
             <div class="field"><label for="pm-proof" data-i18n="proof.label">Proof you can show</label><textarea id="pm-proof" rows="2" maxlength="400" data-i18n-ph="proof.ph"></textarea></div>
             <div class="field"><label for="pm-objection" data-i18n="objection.label">Biggest doubt, and your answer</label><textarea id="pm-objection" rows="2" maxlength="400" data-i18n-ph="objection.ph"></textarea></div>
             <div class="field"><label for="pm-cta" data-i18n="cta.label">Call to action</label><input id="pm-cta" maxlength="120" data-i18n-ph="cta.ph" /></div>
+            <div class="field">
+              <div class="row-between">
+                <label for="pm-hashtags" data-i18n="pm.hashtags">Hashtags for this product</label>
+                <button type="button" class="link" id="pm-suggest" data-i18n="pm.suggest">Suggest from the details</button>
+              </div>
+              <input id="pm-hashtags" maxlength="400" data-i18n-ph="pm.hashtagsPh" />
+              <div class="tag-ideas" id="pm-ideas"></div>
+            </div>
             <p class="pm-group" data-i18n="pm.swipe">Swipe file</p>
             <div class="field">
               <label for="pm-refs" data-i18n="pm.refs">Your best past posts (optional)</label>
