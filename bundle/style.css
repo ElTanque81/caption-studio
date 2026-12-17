@@ -638,3 +638,12 @@ dialog.pm-dialog { width: min(860px, calc(100vw - 24px)); padding: 18px; }
   border-radius: 999px; padding: 3px 9px; font: inherit; font-size: 12.5px; cursor: pointer;
 }
 .tag-idea:hover { border-style: solid; }
+
+/* ---------- 0.7: the free path is the main path ---------- */
+.free-badge {
+  display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.03em; line-height: 1.5;
+  background: rgba(255, 255, 255, 0.92); color: var(--ink); vertical-align: 1px;
+}
+.empty-free { margin-top: 10px; font-size: 13px; font-weight: 600; }
+.mini.rewrite-all { margin-left: 4px; }

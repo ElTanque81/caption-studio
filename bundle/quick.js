@@ -7,7 +7,7 @@
  */
 
 // Copy languages with templates.
-export const QUICK_LANGS = ["English", "Deutsch", "中文", "Русский", "हिन्दी"];
+export const QUICK_LANGS = ["English", "Deutsch", "中文", "Русский", "हिन्दी", "Español", "Français", "Italiano", "Português"];
 export const hasQuick = (lang) => QUICK_LANGS.includes(lang);
 
 const strip = (s) => String(s || "").trim().replace(/[.!?。！？…]+$/u, "");
@@ -121,6 +121,90 @@ const P = {
     why: "हमने इसे क्यों बनाया",
     cta: { shop: "आज ही कार्ट में जोड़ें।", social: "लिंक बायो में है।", linkedin: "ज़्यादा जानकारी कमेंट्स में।", x: "लिंक बायो में है।" },
   },
+  "Español": {
+    end: ".", sep: " ",
+    hook: {
+      pain: (b) => `¿${cap(strip(b.pain))}? Con ${b.product}, no.`,
+      unique: (b) => `Lo que hace diferente a ${b.product}: ${low(strip(b.unique))}.`,
+      persona: (b) => `Pensado para ${low(strip(b.persona))}: ${b.product}.`,
+      proof: (b) => `${cap(strip(b.proof))}. Así es ${b.product}.`,
+      objection: (b) => `${cap(strip(b.objection))}.`,
+      facts: (b) => `Te presentamos ${b.product}: ${low(strip(b.details))}.`,
+    },
+    line: {
+      facts: (b) => `${cap(strip(b.details))}.`,
+      unique: (b) => `${cap(strip(b.unique))}.`,
+      proof: (b) => `${cap(strip(b.proof))}.`,
+      persona: (b) => `Pensado para ${low(strip(b.persona))}.`,
+      pain: (b) => `Se acabó: ${low(strip(b.pain))}.`,
+      objection: (b) => `${cap(strip(b.objection))}.`,
+    },
+    why: "Por qué lo hicimos",
+    cta: { shop: "Añádelo hoy a tu carrito.", social: "Enlace en la bio.", linkedin: "Más en los comentarios.", x: "Enlace en la bio." },
+  },
+  "Français": {
+    end: ".", sep: " ",
+    hook: {
+      pain: (b) => `${cap(strip(b.pain))} ? Pas avec ${b.product}.`,
+      unique: (b) => `Ce qui rend ${b.product} différent : ${low(strip(b.unique))}.`,
+      persona: (b) => `Pensé pour ${low(strip(b.persona))} : ${b.product}.`,
+      proof: (b) => `${cap(strip(b.proof))}. C'est ça, ${b.product}.`,
+      objection: (b) => `${cap(strip(b.objection))}.`,
+      facts: (b) => `Voici ${b.product} : ${low(strip(b.details))}.`,
+    },
+    line: {
+      facts: (b) => `${cap(strip(b.details))}.`,
+      unique: (b) => `${cap(strip(b.unique))}.`,
+      proof: (b) => `${cap(strip(b.proof))}.`,
+      persona: (b) => `Pensé pour ${low(strip(b.persona))}.`,
+      pain: (b) => `Fini : ${low(strip(b.pain))}.`,
+      objection: (b) => `${cap(strip(b.objection))}.`,
+    },
+    why: "Pourquoi nous l'avons fait",
+    cta: { shop: "Ajoutez-le à votre panier dès aujourd'hui.", social: "Lien en bio.", linkedin: "Plus de détails en commentaire.", x: "Lien en bio." },
+  },
+  "Italiano": {
+    end: ".", sep: " ",
+    hook: {
+      pain: (b) => `${cap(strip(b.pain))}? Non con ${b.product}.`,
+      unique: (b) => `Cosa rende diverso ${b.product}: ${low(strip(b.unique))}.`,
+      persona: (b) => `Pensato per ${low(strip(b.persona))}: ${b.product}.`,
+      proof: (b) => `${cap(strip(b.proof))}. Questo è ${b.product}.`,
+      objection: (b) => `${cap(strip(b.objection))}.`,
+      facts: (b) => `Ecco ${b.product}: ${low(strip(b.details))}.`,
+    },
+    line: {
+      facts: (b) => `${cap(strip(b.details))}.`,
+      unique: (b) => `${cap(strip(b.unique))}.`,
+      proof: (b) => `${cap(strip(b.proof))}.`,
+      persona: (b) => `Pensato per ${low(strip(b.persona))}.`,
+      pain: (b) => `Basta con questo: ${low(strip(b.pain))}.`,
+      objection: (b) => `${cap(strip(b.objection))}.`,
+    },
+    why: "Perché l'abbiamo creato",
+    cta: { shop: "Aggiungilo al carrello oggi.", social: "Link in bio.", linkedin: "Maggiori dettagli nei commenti.", x: "Link in bio." },
+  },
+  "Português": {
+    end: ".", sep: " ",
+    hook: {
+      pain: (b) => `${cap(strip(b.pain))}? Com ${b.product}, não.`,
+      unique: (b) => `O que torna ${b.product} diferente: ${low(strip(b.unique))}.`,
+      persona: (b) => `Feito para ${low(strip(b.persona))}: ${b.product}.`,
+      proof: (b) => `${cap(strip(b.proof))}. Isso é ${b.product}.`,
+      objection: (b) => `${cap(strip(b.objection))}.`,
+      facts: (b) => `Conheça ${b.product}: ${low(strip(b.details))}.`,
+    },
+    line: {
+      facts: (b) => `${cap(strip(b.details))}.`,
+      unique: (b) => `${cap(strip(b.unique))}.`,
+      proof: (b) => `${cap(strip(b.proof))}.`,
+      persona: (b) => `Feito para ${low(strip(b.persona))}.`,
+      pain: (b) => `Chega disso: ${low(strip(b.pain))}.`,
+      objection: (b) => `${cap(strip(b.objection))}.`,
+    },
+    why: "Por que o criamos",
+    cta: { shop: "Adicione ao carrinho hoje.", social: "Link na bio.", linkedin: "Mais detalhes nos comentários.", x: "Link na bio." },
+  },
 };
 
 const FIELD = { facts: "details" };
@@ -150,6 +234,7 @@ function fit(head, body, tail, limit, join = "\n\n") {
 
 const STOP = new Set(("the and with for you your this that from into made our are its not but all any per inch cm mm ml kg " +
   "der die das und mit für von aus ein eine einen ist sind nicht auch auf dem den des zum zur " +
+  "los las del con para por una uno les des avec pour une dans della delle con per uno una dos das com para uma " +
   "и в с на для из не это как по").split(" "));
 
 /** Hashtag ideas from the product name, facts and difference (no AI). */

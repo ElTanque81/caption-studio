@@ -1038,14 +1038,16 @@ async function writePlatform(brief, p, brand, angles) {
 }
 
 async function generate(e) {
-  e.preventDefault();
+  e?.preventDefault?.();
   if (state.busy) return;
   const brief = readBrief();
   if (!brief.product) return setStatus("status.needProduct", {}, true);
   if (!brief.platforms.length) return setStatus("status.needPlatform", {}, true);
+  // Outside Anna there is no AI: the free draft does the job.
+  if (!state.anna && hasQuick(brief.language)) return quickDraft({ note: "status.aiFallback" });
 
   state.busy = true;
-  $("#go").disabled = true;
+  setGoDisabled(true);
   const brand = activeBrand();
   const byPlatform = {};
   const errors = [];
@@ -1098,9 +1100,12 @@ async function generate(e) {
   await Promise.all([worker(), worker()]);
 
   state.busy = false;
-  $("#go").disabled = false;
+  setGoDisabled(false);
 
   const ids = brief.platforms.filter((id) => byPlatform[id]);
+  // No AI copy (no credits, quota, no model): fall back to the free draft
+  // instead of leaving the seller with nothing.
+  if (!ids.length && hasQuick(brief.language)) return quickDraft({ note: "status.aiFallback" });
   if (!ids.length) {
     // Nothing came back: say so plainly, keep the brief, and name the next step.
     if (errors.length) setStatus("status.failed", { errors: [...new Set(errors.map((e) => e.replace(/^[^:]+: /, "")))].join(" ") }, true);
@@ -1127,7 +1132,13 @@ async function generate(e) {
 /* The free path: copy for every chosen platform from templates, on the
    device, in under a second and without any AI call. The seller can then
    edit it, check it, add hashtags and copy or download it, all for free. */
-function quickDraft() {
+function setGoDisabled(on) {
+  $("#go").disabled = on;
+  $("#go-ai").disabled = on;
+}
+
+function quickDraft(opts = {}) {
+  opts?.preventDefault?.();
   if (state.busy) return;
   const brief = readBrief();
   if (!brief.product) return setStatus("status.needProduct", {}, true);
@@ -1148,7 +1159,7 @@ function quickDraft() {
     state.tab = brief.platforms[0];
     renderResults();
     showResults();
-    setStatus("status.quickDone");
+    setStatus(typeof opts.note === "string" ? opts.note : "status.quickDone");
     state.history.unshift(state.results);
     state.history = state.history.slice(0, 20);
     renderHistory();
@@ -1160,8 +1171,7 @@ function quickDraft() {
 
 function renderGoHint() {
   const ok = hasQuick($("#language").value);
-  $("#go-quick").disabled = !ok;
-  $("#go-hint").textContent = ok ? t("go.hintQuick") : t("go.hintQuickLang", { langs: QUICK_LANGS.join(", ") });
+  $("#go-hint").textContent = ok ? t("go.hintFree") : t("go.hintQuickLang", { langs: QUICK_LANGS.join(", ") });
 }
 
 function friendlyError(err) {
@@ -1232,6 +1242,8 @@ function renderResults({ still = false } = {}) {
     tabs.append(all);
   }
   tabs.append(button(t("download"), "mini download", () => downloadText(r, ids)));
+  // A free draft can be rewritten by the AI in one go, if the seller wants.
+  if (r.source === "quick") tabs.append(aiButton(t("rewriteAllAi"), "mini rewrite-all", () => { applyBrief(r.brief); generate(); }));
 
   if (!r.byPlatform[state.tab]) state.tab = ids[0];
   const p = PLATFORMS.find((x) => x.id === state.tab);
@@ -2331,12 +2343,13 @@ async function boot() {
   if (!state.anna) setStatus("status.preview");
   renderUi();
 
-  $("#brief").addEventListener("submit", generate);
+  // The main button is the free workflow; AI is the optional second button.
+  $("#brief").addEventListener("submit", (e) => { e.preventDefault(); quickDraft(); });
   $("#product-pick").addEventListener("change", (e) => pickProduct(e.target.value));
   $("#product-save").addEventListener("click", () => saveProduct());
   $("#product-delete").addEventListener("click", deleteProduct);
   $("#product-manage").addEventListener("click", openProductManager);
-  $("#go-quick").addEventListener("click", quickDraft);
+  $("#go-ai").addEventListener("click", (e) => generate(e));
   $("#language").addEventListener("change", renderGoHint);
   $("#pm-suggest").addEventListener("click", renderPmIdeas);
   $("#pm-close").addEventListener("click", () => $("#pm-dialog").close());

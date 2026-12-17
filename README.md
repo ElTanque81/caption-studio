@@ -17,14 +17,14 @@ A one-line prompt like "write an Instagram caption for my ceramic mug" gives the
 Caption Studio is useful on its own, at no cost, and the AI is an accelerator on top. Every action that calls the AI carries an **AI** badge and runs only when pressed; nothing calls the model on load.
 
 **Free, on the device:**
-- **Quick draft** (`bundle/quick.js`): copy for every chosen platform, built from the seller's own words with templates for hook, body, call to action, platform format and length. English, German, Chinese, Russian and Hindi.
+- **Write copy (the main button, free)** (`bundle/quick.js`): copy for every chosen platform, built from the seller's own words with templates for hook, body, call to action, platform format and length, with no AI call and no AI credits. English, German, Chinese, Russian, Hindi, Spanish, French, Italian and Portuguese. If the optional AI path has no credits or fails, the app falls back to this free draft.
 - **Edit in place** with live checks: length per platform, hashtag count, Instagram's 125-character first line, clichés, and numbers that are not in the brief.
 - **Write your own text** for any platform and get the same checks; delete any card.
 - **Hashtags:** saved per product in the product manager, with ideas built from the product's details.
 - **Export:** copy one or all platforms, open the platform with the text, download a .txt.
 - **Product profiles, brand voices and history** saved to the user's account; reopening past copy costs nothing.
 
-**With AI, when asked:** angles and copy ("Write copy"), photo to brief, selling-point questions, rewrites (shorter, longer, warmer, stronger call to action) and chat edits.
+**With AI, when asked:** angles and copy ("Write with AI instead", or "Rewrite all with AI" on a free draft), photo to brief, selling-point questions, rewrites (shorter, longer, warmer, stronger call to action) and chat edits.
 
 ## What it is (and is not)
 

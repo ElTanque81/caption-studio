@@ -145,8 +145,8 @@
             <input id="cta" maxlength="120" data-i18n-ph="cta.ph" placeholder="Link in bio · 10% off with code KILN10" />
           </div>
 
-          <button type="submit" class="primary" id="go"><span class="ai-badge">AI</span> <span data-i18n="go">Write copy</span></button>
-          <button type="button" class="ghost quick-btn" id="go-quick" data-i18n="goQuick">Quick draft, free and without AI</button>
+          <button type="submit" class="primary" id="go"><span data-i18n="goFree">Write copy</span> <span class="free-badge" data-i18n="free">Free</span></button>
+          <button type="button" class="ghost quick-btn" id="go-ai"><span class="ai-badge">AI</span> <span data-i18n="goAiBtn">Write with AI instead</span></button>
           <p class="go-hint" id="go-hint"></p>
           <p id="status" class="status" role="status" aria-live="polite"></p>
         </form>
@@ -162,6 +162,7 @@
           <div class="empty">
             <p class="empty-title" data-i18n="empty.title">Your tags will hang here.</p>
             <p data-i18n="empty.body">Describe a product on the left and choose where it will be posted. Each variant comes with hashtags and a length check for that platform.</p>
+            <p class="empty-free" data-i18n="empty.free">Write copy is free: it runs on your device and uses no AI credits. Buttons marked AI are optional extras.</p>
           </div>
         </div>
         <section class="chat" id="chat" hidden data-i18n-aria="chat.title" aria-label="Ask Caption Studio">
